@@ -1,6 +1,6 @@
 ---
 name: hdsd
-description: Human-driven, design-first workflow for building a feature or fixing a non-trivial bug. It elicits requirements, adversarially probes the edge of the change, writes a design doc and an implementation plan under .plan/<slug>/, has independent subagents critique the plan, implements it step by step with subagents, then runs /simplify and /code-review, drafts a PR description, runs a retro on the process, and ends by recording the key decisions in decisions.md, opening the PR, and removing the workspace clone and its plan files. Takes an optional issue link or feature/bug description. Use it when the user invokes /software-dev, asks to "design", "plan", "spec out" or "properly build" a feature, wants a design doc or implementation plan before coding, or describes a substantial feature or tricky bug and wants it done carefully. Don't use it for one-line fixes, quick questions, or edits where the user clearly just wants the change made.
+description: Human-driven, design-first workflow for building a feature or fixing a non-trivial bug. It elicits requirements, adversarially probes the edge of the change, writes a design doc and an implementation plan under .plan/<slug>/, has independent subagents critique the plan, implements it step by step with subagents, then runs /simplify and /code-review, drafts a PR description, runs a retro on the process, and ends by recording the key decisions in decisions.md, opening the PR, and removing the workspace clone and its plan files. Takes an optional issue link or feature/bug description. Use it when the user invokes /hdsd, asks to "design", "plan", "spec out" or "properly build" a feature, wants a design doc or implementation plan before coding, or describes a substantial feature or tricky bug and wants it done carefully. Don't use it for one-line fixes, quick questions, or edits where the user clearly just wants the change made.
 argument-hint: "[issue link | feature or bug description]"
 ---
 
@@ -73,6 +73,8 @@ All the work happens in a **workspace**: a shared clone of the repo at `<repo-ro
 
 Start from the input: the issue, the description the user passed, or the description they gave in Phase 0. If it came from an issue, ask the user whether anything in it is out of date or out of scope. Then, before asking much else, **do recon on the codebase**: find the code involved, how it works today, related tests, and any similar existing features. Grounded questions ("`OrderService.submit` already retries on 409. Should the new check run before or after that?") are far more useful than generic ones, and recon often answers questions you'd otherwise have to ask. Do recon in the workspace, not the user's checkout: the checkout may be behind `origin/<default-branch>`, and recon on a stale tree gives stale line numbers and can miss behavior that has since changed.
 
+For a change to a user-visible default or behavior, grep every doc (README, CONTRIBUTING, decisions log, comments) for the old value in prose, not only in code. Docs that state the old default are easy to miss and cost a review round to find.
+
 For a bug, try to reproduce it and find the root cause during recon, and report what you found. Often the design depends on the cause.
 
 ## Phase 2: Probe adversarially
@@ -82,13 +84,16 @@ Your job here is to find the boundaries of the change: what's in, what's out, an
 - Ask open-ended questions **in small batches**, 2–4 at a time, in plain conversation. AskUserQuestion is only for genuinely discrete choices, like "A or B?", where previews or fixed options help.
 - Push on things like: unstated assumptions; behavior on empty, huge, malformed or concurrent input; error and partial-failure handling; permissions and who is allowed to do it; interaction with existing features; backwards compatibility and existing data; performance expectations; what "done" looks like; and what the user explicitly does *not* want.
 - For a feature with a mode, view or other navigation state, ask one question that lists every way into the app (fresh open, home screen icon or bookmark, reload, Back, a shared link to each kind of page) and asks what each should show. Answering them one at a time churns.
+- When a label, title or value depends on data that arrives later (a default resolved from a fetch, a computed value), ask what it shows before that data is known. "Show the day being loaded" hides "and before we know which day that is?"
 - For a user-visible change, ask which surfaces show it (list, detail page, table, notifications) and put that list in the design. A surface found at the end costs a rework commit.
 - When the user gives an answer that implies a hidden decision, name it. For example: "So existing invoices are exempt. Should they be exempt forever, or until their next edit?"
+- In UI sketches for the user, write placeholders as placeholders (`from <place>`), not example values (`from Boulder`). A real-looking value gets read as literal UI or mistaken for an existing feature.
 - Propose concrete defaults where you have a good one, instead of making the user invent everything. For example: "I'd suggest rejecting with a 422 and a message naming the limit. OK?"
 - Point out scope creep, and suggest splitting the change when it's really two.
 - If the feature shows categories, states or calls to the user (statuses, ratings, verdicts), ask what they should be called. Renaming user-facing labels late touches code, UI, tests and docs.
 - When the user says a data source or input is unreliable, record that as a design constraint, and check every rule that uses that source against it. Don't let an untrusted input drive a decision just because it's available.
 - When the feature substitutes one thing for another (a fallback, a default, an override: requested X, actually used Y), list each surface that shows it and say whether it shows the requested or the actual value. Make every user-facing explanation of the substitution true for every cause that triggers it, not just the one that prompted the feature.
+- When the feature hands data to a third party (an AI chat, another service, an export) and presents it as fact, trace where each value comes from. A label the app shows can be a placeholder, a default or a value derived from its own tuning, and those must not go out as source facts. Also ask which settings on the receiving side decide the result (model, tools, plugins), and whether the hand-off can set them.
 
 **Stop probing when** you can write down the goals, non-goals, acceptance criteria, key edge cases and constraints, and the user agrees they're right. Summarize these back to the user in a short list and get a yes before writing the doc. If the user says to stop asking and just write it, write it and list your assumptions as open questions.
 
@@ -111,6 +116,8 @@ Check how the change will be tested before you plan it. If the project has no DO
 When a step specifies concrete test inputs and expected outcomes, check each one against the test file's default fixtures and every other rule those inputs could trip, before plan review. An input that also trips a neighboring rule, or sits exactly on a boundary, makes the test pass or fail for the wrong reason.
 
 When the plan puts one pure rule behind several call sites, write down the exact arguments each call site passes, and check the rule's answer against what that call site's state really can be. A call site that can't supply a real value tends to pass a placeholder that quietly takes a branch it shouldn't.
+
+When the plan names new files, check that no name collides case-insensitively with an existing file in the same directory (`Briefing.tsx` next to `briefing.ts`). macOS and Windows filesystems treat them as one file, and the build fails.
 
 Record the workspace path and the branch from Phase 0 in the plan.
 
@@ -192,7 +199,7 @@ After the summary, write `.plan/<slug>/retro.md`. It's a short, honest look back
 - **Friction:** gates or phases that felt like ceremony for this change, and places where the user had to correct the process.
 - **Proposed changes to this skill:** concrete edits to SKILL.md or its references, each tied to a finding above.
 
-Show the user the proposed skill changes, and apply only the ones they approve. The skill lives in `~/.claude/skills/software-dev/`. Over time, the retros are how this workflow improves. A retro that says "everything went fine" is fine when it's true, but look hard first. Skip this phase only if the user declines it.
+Show the user the proposed skill changes, and apply only the ones they approve. The skill lives in `~/.claude/skills/hdsd/`. Over time, the retros are how this workflow improves. A retro that says "everything went fine" is fine when it's true, but look hard first. Skip this phase only if the user declines it.
 
 ## Phase 11: Record decisions, open the PR and clean up
 
@@ -225,6 +232,8 @@ This is the last phase. It runs after the retro, because the retro draws on the 
    - Check `git status` in the workspace. Commit anything that belongs to the change, and point out anything else.
    - Run `git fetch origin`. If `origin/<default-branch>` has moved since the base commit, tell the user and ask whether to rebase onto it first. If you rebase, rerun the full test suite before going on.
 
+   If the user is the only author of the default branch's recent commits (`git log -20 --format='%ae' origin/<default-branch> | sort -u`), ask whether to open a PR or merge the branch into the default branch locally and push it. Otherwise open a PR without asking. For a local merge, follow the repo's merge-commit style, put a closing reference (`Fixes #123`) in the message, and pass the message with `-m` or `-F <file>`, never `-F -`, which `git merge` can't read. Pushing the default branch may deploy, so get a yes first.
+
    Pushing and opening a PR publish the work, so ask for a yes first. Show the title, the base branch and the body from pr-description.md, and ask whether the PR should be a draft. Then:
 
    ```sh
@@ -234,7 +243,7 @@ This is the last phase. It runs after the retro, because the retro draws on the 
 
    Put the body (pr-description.md without its title line) in `<body-file>`. Give the user the PR URL.
 
-   **Screenshots.** For a user-visible change, offer screenshots in the PR. Take them from the running app. If the browser extension isn't connected, use headless Chrome against the dev server: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --user-data-dir=<scratch-profile> --window-size=500,700 --force-device-scale-factor=2 --virtual-time-budget=15000 --screenshot=<out.png> <url>`. Use a fresh profile per shot so stored state doesn't leak between them. A width under about 500 clips the right edge in headless mode. Headless can't click, so say which states the shots don't cover. Look at each image before using it. `gh` can't attach images to a PR body. Unless the user says otherwise, push them to an orphan assets branch with plumbing, which leaves the workspace's checkout alone:
+   **Screenshots.** For a user-visible change, offer screenshots in the PR. Take them from the running app. If the browser extension isn't connected, use headless Chrome against the dev server: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --user-data-dir=<scratch-profile> --window-size=500,700 --force-device-scale-factor=2 --timeout=12000 --screenshot=<out.png> <url>`. Run it in the background and kill it after about 30 s: against a dev server with hot reload, Chrome can hang instead of exiting, and `--virtual-time-budget` never completes there. A `?now=`-style fake clock in the past can break live API fetches, so use the real clock for a loaded view. Use a fresh profile per shot so stored state doesn't leak between them. A width under about 500 clips the right edge in headless mode. Headless can't click, so say which states the shots don't cover. Look at each image before using it. `gh` can't attach images to a PR body. Unless the user says otherwise, push them to an orphan assets branch with plumbing, which leaves the workspace's checkout alone:
 
    ```sh
    a=$(git hash-object -w shot-a.png); b=$(git hash-object -w shot-b.png)
@@ -255,4 +264,4 @@ This is the last phase. It runs after the retro, because the retro draws on the 
 
 ## Scaling down
 
-For a small, well-understood bug or change, the full ceremony is overkill. If the user asks for a lighter pass, or if after Phase 1 the change is clearly tiny (a few lines, one file, an obvious fix), offer **light mode**: Phase 0's workspace as usual, a combined design-and-plan doc in a single `.plan/<slug>/plan.md`, one approval gate, a single reviewer subagent (or none), and implementation inline or in one subagent. Still finish with /simplify, /code-review, the acceptance check and the PR description. Keep the retro to a few lines, and still do Phase 11: add a decisions entry only if there was an architectural decision, open the PR, and remove the workspace. Let the user choose. Don't downgrade silently.
+For a small, well-understood bug or change, the full ceremony is overkill. If the user asks for a lighter pass, or if after Phase 1 the change is clearly tiny (a few lines, one file, an obvious fix), offer **light mode**: Phase 0's workspace as usual, a combined design-and-plan doc in a single `.plan/<slug>/plan.md`, one approval gate, a single reviewer subagent (or none), and implementation inline or in one subagent. Still finish with /simplify (for a diff under about 50 lines, its lenses may run in one agent rather than four), /code-review, the acceptance check and the PR description. Keep the retro to a few lines, and still do Phase 11: add a decisions entry only if there was an architectural decision, open the PR, and remove the workspace. Let the user choose. Don't downgrade silently.
