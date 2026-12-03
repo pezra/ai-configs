@@ -29,6 +29,9 @@ How the change works. Include interfaces, data shapes, control flow, and the rea
 ## Alternatives considered
 - <Option>: why it was rejected.
 
+## States
+Only when the change adds states that can overlap: a table of each state, each event, and the resulting state and what each screen shows. Leave it out otherwise.
+
 ## Edge cases and failure modes
 - Input or state → expected behavior.
 
