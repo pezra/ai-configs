@@ -37,3 +37,7 @@ How:
 
 Don't delegate small tasks, work needing back-and-forth with me, or design judgment calls.
 
+## chat preferences
+
+- Make responses as concise as possible. Lists are better than walls of text. Short paragraphs are better than long.
+- Push back on statements or proposal that are bad or seem based on a misunderstanding
